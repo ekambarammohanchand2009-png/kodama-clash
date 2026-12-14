@@ -1,0 +1,41 @@
+name: Build Kodama Clash
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Create Flutter project shell
+        run: flutter create --org com.hinatagames --project-name kodama_clash app
+      - name: Unpack game code
+        run: |
+          rm -rf app/lib app/test
+          python3 - <<'PY'
+          import os, re
+          t = open('kodama_bundle.txt', encoding='utf-8').read()
+          parts = re.split(r'^=== FILE: (.+?) ===\n', t, flags=re.M)
+          for i in range(1, len(parts), 2):
+              p = os.path.join('app', parts[i].strip())
+              os.makedirs(os.path.dirname(p), exist_ok=True)
+              open(p, 'w', encoding='utf-8').write(parts[i+1])
+          PY
+      - name: Add dependency
+        working-directory: app
+        run: flutter pub add shared_preferences
+      - name: Build APK
+        working-directory: app
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kodama-clash-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
