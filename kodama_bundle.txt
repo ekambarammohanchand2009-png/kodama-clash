@@ -1,0 +1,1498 @@
+=== FILE: lib/data.dart ===
+import 'dart:math';
+import 'package:flutter/material.dart';
+
+/// The five elements of the Kodama world.
+enum Affinity { fire, water, grass, earth, wind }
+
+extension AffinityInfo on Affinity {
+  String get label => name[0].toUpperCase() + name.substring(1);
+
+  Color get color => switch (this) {
+        Affinity.fire => const Color(0xFFE8602C),
+        Affinity.water => const Color(0xFF2F8FE0),
+        Affinity.grass => const Color(0xFF3FA66B),
+        Affinity.earth => const Color(0xFF9C7A4A),
+        Affinity.wind => const Color(0xFF8E7CE0),
+      };
+}
+
+/// Which elements each element is strong against.
+/// Fire > Grass, Wind | Water > Fire, Earth | Grass > Water, Earth
+/// Earth > Fire, Wind | Wind > Grass, Water
+const Map<Affinity, List<Affinity>> _strongAgainst = {
+  Affinity.fire: [Affinity.grass, Affinity.wind],
+  Affinity.water: [Affinity.fire, Affinity.earth],
+  Affinity.grass: [Affinity.water, Affinity.earth],
+  Affinity.earth: [Affinity.fire, Affinity.wind],
+  Affinity.wind: [Affinity.grass, Affinity.water],
+};
+
+/// 2.0 = super effective, 0.5 = not very effective, 1.0 = normal.
+/// A null attack type (Tackle, Spirit Pulse) is always neutral.
+double typeMultiplier(Affinity? attack, Affinity defend) {
+  if (attack == null) return 1.0;
+  if (_strongAgainst[attack]!.contains(defend)) return 2.0;
+  if (_strongAgainst[defend]!.contains(attack)) return 0.5;
+  return 1.0;
+}
+
+class Move {
+  final String name;
+  final Affinity? type;
+  final int power;
+  final int accuracy;
+  const Move(this.name, this.type, this.power, this.accuracy);
+}
+
+const Move tackle = Move('Tackle', null, 40, 100);
+const Move spiritPulse = Move('Spirit Pulse', null, 55, 95);
+
+const Map<Affinity, List<Move>> typeMoves = {
+  Affinity.fire: [
+    Move('Ember Snap', Affinity.fire, 50, 100),
+    Move('Inferno Rush', Affinity.fire, 80, 80),
+  ],
+  Affinity.water: [
+    Move('Splash Jet', Affinity.water, 50, 100),
+    Move('Tide Crash', Affinity.water, 80, 80),
+  ],
+  Affinity.grass: [
+    Move('Leaf Whip', Affinity.grass, 50, 100),
+    Move('Thorn Storm', Affinity.grass, 80, 80),
+  ],
+  Affinity.earth: [
+    Move('Pebble Toss', Affinity.earth, 50, 100),
+    Move('Quake Slam', Affinity.earth, 80, 80),
+  ],
+  Affinity.wind: [
+    Move('Gust Cut', Affinity.wind, 50, 100),
+    Move('Cyclone Strike', Affinity.wind, 80, 80),
+  ],
+};
+
+class Species {
+  final int id;
+  final String name;
+  final Affinity type;
+  final String emoji;
+  final int hp;
+  final int atk;
+  final int def;
+  final int spd;
+  const Species(
+    this.id,
+    this.name,
+    this.type,
+    this.emoji,
+    this.hp,
+    this.atk,
+    this.def,
+    this.spd,
+  );
+
+  List<Move> get moves => [tackle, ...typeMoves[type]!, spiritPulse];
+}
+
+/// 20 original creatures. Edit or add your own here.
+const List<Species> allSpecies = [
+  // Fire
+  Species(0, 'Emberkit', Affinity.fire, '🦊', 38, 12, 9, 12),
+  Species(1, 'Cindertail', Affinity.fire, '🦎', 35, 11, 10, 10),
+  Species(2, 'Blazehorn', Affinity.fire, '🦌', 44, 13, 11, 9),
+  Species(3, 'Scorchbat', Affinity.fire, '🦇', 32, 12, 8, 14),
+  // Water
+  Species(4, 'Ripplefin', Affinity.water, '🐟', 36, 10, 10, 13),
+  Species(5, 'Tidepaw', Affinity.water, '🦦', 40, 11, 11, 11),
+  Species(6, 'Mistcrab', Affinity.water, '🦀', 38, 10, 14, 8),
+  Species(7, 'Brookfrog', Affinity.water, '🐸', 42, 12, 9, 10),
+  // Grass
+  Species(8, 'Mossling', Affinity.grass, '🐢', 44, 9, 13, 8),
+  Species(9, 'Thornbun', Affinity.grass, '🐰', 34, 12, 9, 13),
+  Species(10, 'Leafwing', Affinity.grass, '🦋', 32, 11, 9, 14),
+  Species(11, 'Vinecat', Affinity.grass, '🐈', 37, 13, 10, 11),
+  // Earth
+  Species(12, 'Pebblepig', Affinity.earth, '🐗', 42, 12, 11, 8),
+  Species(13, 'Clayhog', Affinity.earth, '🦔', 38, 10, 14, 9),
+  Species(14, 'Dunemole', Affinity.earth, '🐭', 34, 11, 10, 12),
+  Species(15, 'Boulderbear', Affinity.earth, '🐻', 46, 13, 12, 7),
+  // Wind
+  Species(16, 'Gustfinch', Affinity.wind, '🐦', 30, 11, 8, 14),
+  Species(17, 'Zephyrowl', Affinity.wind, '🦉', 37, 12, 10, 12),
+  Species(18, 'Breezebee', Affinity.wind, '🐝', 33, 13, 8, 13),
+  Species(19, 'Skyray', Affinity.wind, '🦅', 36, 13, 10, 11),
+];
+
+/// One creature the player owns (or an enemy uses in battle).
+class Kodama {
+  final int speciesId;
+  int level;
+  int xp;
+  late int hp;
+
+  Kodama(this.speciesId, this.level, {this.xp = 0, int? currentHp}) {
+    hp = currentHp ?? maxHp;
+  }
+
+  factory Kodama.wild(Random rng, int level) {
+    final s = allSpecies[rng.nextInt(allSpecies.length)];
+    return Kodama(s.id, max(2, level));
+  }
+
+  Species get species => allSpecies[speciesId];
+  int get maxHp => species.hp + level * 4;
+  int get atk => species.atk + level * 2;
+  int get def => species.def + level * 2;
+  int get spd => species.spd + level * 2;
+  bool get fainted => hp <= 0;
+  int get xpToNext => level * 25;
+  List<Move> get moves => species.moves;
+
+  /// Adds XP. Returns true if the creature levelled up.
+  bool gainXp(int amount) {
+    xp += amount;
+    var leveled = false;
+    while (xp >= xpToNext && level < 50) {
+      xp -= xpToNext;
+      level++;
+      leveled = true;
+      if (!fainted) hp = min(maxHp, hp + 4);
+    }
+    return leveled;
+  }
+
+  Map<String, dynamic> toJson() =>
+      {'s': speciesId, 'l': level, 'x': xp, 'h': hp};
+
+  factory Kodama.fromJson(Map<String, dynamic> j) => Kodama(
+        j['s'] as int,
+        j['l'] as int,
+        xp: j['x'] as int,
+        currentHp: j['h'] as int,
+      );
+}
+
+class TeamSlot {
+  final int speciesId;
+  final int level;
+  const TeamSlot(this.speciesId, this.level);
+}
+
+class Trainer {
+  final String name;
+  final List<TeamSlot> slots;
+  final bool isLeader;
+  const Trainer(this.name, this.slots, {this.isLeader = false});
+
+  List<Kodama> build() =>
+      slots.map((s) => Kodama(s.speciesId, s.level)).toList();
+}
+
+class Gym {
+  final String name;
+  final String badge;
+  final Affinity type;
+
+  /// 3 trainers, then the gym leader last.
+  final List<Trainer> fights;
+  const Gym(this.name, this.badge, this.type, this.fights);
+}
+
+List<Gym> buildGyms() {
+  // [gym name, badge, leader, trainer 1, trainer 2, trainer 3]
+  const meta = [
+    ['Cinder Grove Gym', 'Ember Badge', 'Captain Ashka', 'Ranger Wen', 'Scout Pia', 'Hiker Doro'],
+    ['Tidewater Hall', 'Tide Badge', 'Warden Marlo', 'Angler Sol', 'Diver Neri', 'Sailor Bex'],
+    ['Verdant Court', 'Leaf Badge', 'Elder Fernwyn', 'Gardener Lio', 'Herbalist Tam', 'Forager Ivy'],
+    ['Stonehold Arena', 'Stone Badge', 'Mason Gorr', 'Miner Dax', 'Digger Pell', 'Climber Rue'],
+    ['Skyreach Dome', 'Gale Badge', 'Sage Aelis', 'Kite Flyer Oro', 'Pilot Zan', 'Glider Mei'],
+  ];
+  final gyms = <Gym>[];
+  for (var g = 0; g < Affinity.values.length; g++) {
+    final type = Affinity.values[g];
+    final pool = allSpecies.where((s) => s.type == type).toList();
+    final base = 4 + g * 6;
+    TeamSlot slot(int offset, int level) =>
+        TeamSlot(pool[offset % pool.length].id, level);
+    final m = meta[g];
+    gyms.add(Gym(m[0], m[1], type, [
+      Trainer(m[3], [slot(0, base)]),
+      Trainer(m[4], [slot(1, base + 1), slot(2, base + 1)]),
+      Trainer(m[5], [slot(3, base + 2), slot(0, base + 2)]),
+      Trainer(
+        m[2],
+        [slot(1, base + 1), slot(2, base + 2), slot(3, base + 4)],
+        isLeader: true,
+      ),
+    ]));
+  }
+  return gyms;
+}
+
+final List<Gym> allGyms = buildGyms();
+=== FILE: lib/game_state.dart ===
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'data.dart';
+
+class GameState extends ChangeNotifier {
+  static const _saveKey = 'kodama_save_v1';
+
+  List<Kodama> team = [];
+  List<Kodama> storage = [];
+  int balls = 15;
+
+  /// Number of gyms cleared (0..5).
+  int badges = 0;
+
+  /// Fights cleared in the current gym (0..3). The 4th fight is the leader.
+  int gymProgress = 0;
+
+  bool get isChampion => badges >= allGyms.length;
+
+  void healAll() {
+    for (final k in [...team, ...storage]) {
+      k.hp = k.maxHp;
+    }
+    notifyListeners();
+  }
+
+  void addCaught(Kodama k) {
+    if (team.length < 6) {
+      team.add(k);
+    } else {
+      storage.add(k);
+    }
+  }
+
+  void moveToStorage(Kodama k) {
+    if (team.length <= 1) return;
+    team.remove(k);
+    storage.add(k);
+  }
+
+  void moveToTeam(Kodama k) {
+    if (team.length >= 6) return;
+    storage.remove(k);
+    team.add(k);
+  }
+
+  /// Notify listeners and save to the phone.
+  Future<void> commit() async {
+    notifyListeners();
+    await save();
+  }
+
+  Future<void> save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _saveKey,
+      jsonEncode({
+        'team': team.map((k) => k.toJson()).toList(),
+        'storage': storage.map((k) => k.toJson()).toList(),
+        'balls': balls,
+        'badges': badges,
+        'gymProgress': gymProgress,
+      }),
+    );
+  }
+
+  Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_saveKey);
+    if (raw == null) return;
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      team = (m['team'] as List)
+          .map((e) => Kodama.fromJson(e as Map<String, dynamic>))
+          .toList();
+      storage = (m['storage'] as List)
+          .map((e) => Kodama.fromJson(e as Map<String, dynamic>))
+          .toList();
+      balls = m['balls'] as int;
+      badges = m['badges'] as int;
+      gymProgress = m['gymProgress'] as int;
+    } catch (_) {
+      // Corrupt save: start fresh.
+      team = [];
+      storage = [];
+    }
+  }
+}
+=== FILE: lib/main.dart ===
+import 'package:flutter/material.dart';
+import 'game_state.dart';
+import 'screens/home_screen.dart';
+import 'screens/starter_screen.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final game = GameState();
+  await game.load();
+  runApp(KodamaApp(game: game));
+}
+
+class KodamaApp extends StatelessWidget {
+  final GameState game;
+  const KodamaApp({super.key, required this.game});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Kodama Clash',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorSchemeSeed: const Color(0xFF3FA66B),
+        brightness: Brightness.dark,
+        useMaterial3: true,
+      ),
+      home: ListenableBuilder(
+        listenable: game,
+        builder: (context, _) =>
+            game.team.isEmpty ? StarterScreen(game) : HomeScreen(game),
+      ),
+    );
+  }
+}
+=== FILE: lib/widgets.dart ===
+import 'package:flutter/material.dart';
+import 'data.dart';
+
+class CreatureAvatar extends StatelessWidget {
+  final Species species;
+  final double size;
+  const CreatureAvatar(this.species, {super.key, this.size = 56});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: species.type.color.withAlpha(60),
+        border: Border.all(color: species.type.color, width: 2),
+      ),
+      child: Text(species.emoji, style: TextStyle(fontSize: size * 0.55)),
+    );
+  }
+}
+
+class TypeChip extends StatelessWidget {
+  final Affinity type;
+  const TypeChip(this.type, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: type.color,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        type.label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class HpBar extends StatelessWidget {
+  final int hp;
+  final int maxHp;
+  const HpBar({super.key, required this.hp, required this.maxHp});
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = maxHp == 0 ? 0.0 : (hp / maxHp).clamp(0.0, 1.0);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: ratio),
+      duration: const Duration(milliseconds: 400),
+      builder: (context, v, _) {
+        final color = v > 0.5
+            ? Colors.green
+            : (v > 0.2 ? Colors.orange : Colors.red);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            value: v,
+            minHeight: 10,
+            color: color,
+            backgroundColor: Colors.white12,
+          ),
+        );
+      },
+    );
+  }
+}
+=== FILE: lib/screens/battle_screen.dart ===
+import 'dart:math';
+import 'package:flutter/material.dart';
+import '../data.dart';
+import '../game_state.dart';
+import '../widgets.dart';
+
+enum BattleResult { won, lost, captured, ran }
+
+class BattleScreen extends StatefulWidget {
+  final GameState game;
+  final List<Kodama> enemies;
+
+  /// null means a wild encounter (capture and run are allowed).
+  final String? trainerName;
+
+  const BattleScreen({
+    super.key,
+    required this.game,
+    required this.enemies,
+    this.trainerName,
+  });
+
+  @override
+  State<BattleScreen> createState() => _BattleScreenState();
+}
+
+class _BattleScreenState extends State<BattleScreen> {
+  final _rng = Random();
+  final List<String> _log = [];
+
+  late int _playerIdx;
+  int _enemyIdx = 0;
+  bool _busy = false;
+  bool _showMoves = false;
+  bool _showTeam = false;
+  bool _mustSwitch = false;
+  BattleResult? _result;
+
+  bool get _isWild => widget.trainerName == null;
+  Kodama get _me => widget.game.team[_playerIdx];
+  Kodama get _foe => widget.enemies[_enemyIdx];
+
+  @override
+  void initState() {
+    super.initState();
+    _playerIdx = widget.game.team.indexWhere((k) => !k.fainted);
+    if (_playerIdx < 0) _playerIdx = 0;
+    if (_isWild) {
+      _log.add('A wild ${_foe.species.name} appeared!');
+    } else {
+      _log.add('${widget.trainerName} wants to battle!');
+      _log.add('${widget.trainerName} sends out ${_foe.species.name}!');
+    }
+    _log.add('Go, ${_me.species.name}!');
+  }
+
+  Future<void> _say(String msg) async {
+    if (!mounted) return;
+    setState(() => _log.add(msg));
+    await Future.delayed(const Duration(milliseconds: 700));
+  }
+
+  int _damage(Kodama a, Kodama d, Move m, double mult) {
+    final base = (a.atk * m.power) / (d.def * 3.5);
+    final variance = 0.85 + _rng.nextDouble() * 0.15;
+    return max(1, (base * mult * variance).round());
+  }
+
+  Future<void> _attack(Kodama a, Kodama d, Move m) async {
+    await _say('${a.species.name} used ${m.name}!');
+    if (_rng.nextInt(100) >= m.accuracy) {
+      await _say('It missed!');
+      return;
+    }
+    final mult = typeMultiplier(m.type, d.species.type);
+    final dmg = _damage(a, d, m, mult);
+    d.hp = max(0, d.hp - dmg);
+    if (mounted) setState(() {});
+    if (mult > 1) {
+      await _say("It's super effective!");
+    } else if (mult < 1) {
+      await _say("It's not very effective...");
+    }
+  }
+
+  Move _pickEnemyMove() {
+    final moves = _foe.moves;
+    if (_rng.nextDouble() < 0.3) return moves[_rng.nextInt(moves.length)];
+    var best = moves.first;
+    var bestScore = -1.0;
+    for (final m in moves) {
+      final score =
+          m.power * (m.accuracy / 100) * typeMultiplier(m.type, _me.species.type);
+      if (score > bestScore) {
+        best = m;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  Future<void> _playerMove(Move move) async {
+    if (_busy || _result != null) return;
+    setState(() {
+      _busy = true;
+      _showMoves = false;
+    });
+
+    final playerFirst = _me.spd >= _foe.spd;
+    if (playerFirst) {
+      await _attack(_me, _foe, move);
+      if (_foe.fainted) return _onFoeFainted();
+      await _attack(_foe, _me, _pickEnemyMove());
+      if (_me.fainted) return _onPlayerFainted();
+    } else {
+      await _attack(_foe, _me, _pickEnemyMove());
+      if (_me.fainted) return _onPlayerFainted();
+      await _attack(_me, _foe, move);
+      if (_foe.fainted) return _onFoeFainted();
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _onFoeFainted() async {
+    await _say('${_foe.species.name} fainted!');
+    final gained = _foe.level * 20;
+    final leveled = _me.gainXp(gained);
+    await _say('${_me.species.name} gained $gained XP!');
+    if (leveled) {
+      await _say('${_me.species.name} grew to level ${_me.level}!');
+    }
+    if (_enemyIdx + 1 < widget.enemies.length) {
+      setState(() => _enemyIdx++);
+      await _say('${widget.trainerName} sends out ${_foe.species.name}!');
+      if (mounted) setState(() => _busy = false);
+    } else {
+      await _say(_isWild
+          ? 'You won the battle!'
+          : 'You defeated ${widget.trainerName}!');
+      if (mounted) {
+        setState(() {
+          _result = BattleResult.won;
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _onPlayerFainted() async {
+    await _say('${_me.species.name} fainted!');
+    final anyAlive = widget.game.team.any((k) => !k.fainted);
+    if (!anyAlive) {
+      await _say('You have no creatures left...');
+      if (mounted) {
+        setState(() {
+          _result = BattleResult.lost;
+          _busy = false;
+        });
+      }
+    } else if (mounted) {
+      setState(() {
+        _busy = false;
+        _mustSwitch = true;
+      });
+    }
+  }
+
+  Future<void> _switchTo(int idx) async {
+    final target = widget.game.team[idx];
+    if (idx == _playerIdx || target.fainted) return;
+    final forced = _mustSwitch;
+    setState(() {
+      _busy = true;
+      _mustSwitch = false;
+      _showTeam = false;
+      _playerIdx = idx;
+    });
+    await _say('Go, ${_me.species.name}!');
+    if (!forced) {
+      await _attack(_foe, _me, _pickEnemyMove());
+      if (_me.fainted) return _onPlayerFainted();
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _capture() async {
+    if (_busy || !_isWild || _result != null) return;
+    if (widget.game.balls <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No capture balls left! Win battles to earn more.')),
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    widget.game.balls--;
+    await _say('You threw a capture ball!');
+    final ratio = _foe.hp / _foe.maxHp;
+    final chance = 0.25 + (1 - ratio) * 0.6;
+    if (_rng.nextDouble() < chance) {
+      await _say('Gotcha! ${_foe.species.name} was captured!');
+      widget.game.addCaught(_foe);
+      if (mounted) {
+        setState(() {
+          _result = BattleResult.captured;
+          _busy = false;
+        });
+      }
+    } else {
+      await _say('${_foe.species.name} broke free!');
+      await _attack(_foe, _me, _pickEnemyMove());
+      if (_me.fainted) return _onPlayerFainted();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _run() async {
+    if (_busy || !_isWild || _result != null) return;
+    setState(() => _busy = true);
+    if (_rng.nextDouble() < 0.7) {
+      await _say('You got away safely!');
+      if (mounted) {
+        setState(() {
+          _result = BattleResult.ran;
+          _busy = false;
+        });
+      }
+    } else {
+      await _say("Couldn't escape!");
+      await _attack(_foe, _me, _pickEnemyMove());
+      if (_me.fainted) return _onPlayerFainted();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  // ---------------------------------------------------------------- UI
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: _result != null,
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: Text(_isWild ? 'Wild Encounter' : widget.trainerName!),
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                _panel(_foe, isFoe: true),
+                const SizedBox(height: 8),
+                Expanded(child: _logBox()),
+                const SizedBox(height: 8),
+                _panel(_me, isFoe: false),
+                const SizedBox(height: 8),
+                _actions(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _panel(Kodama k, {required bool isFoe}) {
+    final s = k.species;
+    final prefix = (isFoe && _isWild) ? 'Wild ' : '';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          children: [
+            CreatureAvatar(s, size: 56),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '$prefix${s.name}  Lv ${k.level}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      TypeChip(s.type),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  HpBar(hp: k.hp, maxHp: k.maxHp),
+                  const SizedBox(height: 2),
+                  Text('${k.hp}/${k.maxHp} HP',
+                      style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _logBox() {
+    final lines = _log.length > 5 ? _log.sublist(_log.length - 5) : _log;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.black26,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [for (final l in lines) Text(l)],
+      ),
+    );
+  }
+
+  Widget _actions() {
+    final r = _result;
+    if (r != null) {
+      final label = switch (r) {
+        BattleResult.won => 'Victory! Continue',
+        BattleResult.lost => 'You blacked out... Leave',
+        BattleResult.captured => 'Captured! Continue',
+        BattleResult.ran => 'Leave',
+      };
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: () => Navigator.of(context).pop(r),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(label),
+          ),
+        ),
+      );
+    }
+    if (_busy) {
+      return const SizedBox(height: 120, child: Center(child: Text('...')));
+    }
+    if (_mustSwitch || _showTeam) return _teamPicker();
+    if (_showMoves) return _moveGrid();
+    return _mainMenu();
+  }
+
+  Widget _mainMenu() {
+    return SizedBox(
+      height: 120,
+      child: Column(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => setState(() => _showMoves = true),
+                    child: const Text('Fight'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: _isWild ? _capture : null,
+                    child: Text('Capture (${widget.game.balls})'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: () => setState(() => _showTeam = true),
+                    child: const Text('Team'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: _isWild ? _run : null,
+                    child: const Text('Run'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _moveButton(Move m) {
+    final mult = typeMultiplier(m.type, _foe.species.type);
+    final hint = mult > 1 ? ' x2' : (mult < 1 ? ' x0.5' : '');
+    return OutlinedButton(
+      onPressed: () => _playerMove(m),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(m.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text(
+            '${m.type?.label ?? 'Neutral'} · ${m.power}$hint',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _moveGrid() {
+    final moves = _me.moves;
+    return SizedBox(
+      height: 168,
+      child: Column(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: _moveButton(moves[0])),
+                const SizedBox(width: 8),
+                Expanded(child: _moveButton(moves[1])),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: _moveButton(moves[2])),
+                const SizedBox(width: 8),
+                Expanded(child: _moveButton(moves[3])),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => setState(() => _showMoves = false),
+            child: const Text('Back'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _teamPicker() {
+    final team = widget.game.team;
+    return SizedBox(
+      height: 220,
+      child: Column(
+        children: [
+          Text(_mustSwitch ? 'Choose your next creature' : 'Switch creature (costs your turn)'),
+          Expanded(
+            child: ListView.builder(
+              itemCount: team.length,
+              itemBuilder: (context, i) {
+                final k = team[i];
+                final disabled = k.fainted || i == _playerIdx;
+                return ListTile(
+                  dense: true,
+                  enabled: !disabled,
+                  leading: Text(k.species.emoji, style: const TextStyle(fontSize: 24)),
+                  title: Text('${k.species.name}  Lv ${k.level}'),
+                  subtitle: Text(k.fainted ? 'Fainted' : '${k.hp}/${k.maxHp} HP'),
+                  onTap: disabled ? null : () => _switchTo(i),
+                );
+              },
+            ),
+          ),
+          if (!_mustSwitch)
+            TextButton(
+              onPressed: () => setState(() => _showTeam = false),
+              child: const Text('Cancel'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+=== FILE: lib/screens/forest_screen.dart ===
+import 'dart:math';
+import 'package:flutter/material.dart';
+import '../data.dart';
+import '../game_state.dart';
+import 'battle_screen.dart';
+
+class ForestScreen extends StatefulWidget {
+  final GameState game;
+  const ForestScreen(this.game, {super.key});
+
+  @override
+  State<ForestScreen> createState() => _ForestScreenState();
+}
+
+class _ForestScreenState extends State<ForestScreen> {
+  final _rng = Random();
+  String _message = 'The forest is quiet... for now.';
+
+  GameState get game => widget.game;
+
+  Future<void> _explore() async {
+    if (game.team.every((k) => k.fainted)) {
+      setState(() => _message = 'All your creatures have fainted. Rest at the camp first!');
+      return;
+    }
+
+    // Sometimes you just find capture balls.
+    if (_rng.nextDouble() < 0.12) {
+      game.balls += 2;
+      await game.commit();
+      setState(() => _message = 'You found 2 capture balls in the grass!');
+      return;
+    }
+
+    final base = 3 + game.badges * 6;
+    final wild = Kodama.wild(_rng, base - 1 + _rng.nextInt(4));
+
+    final result = await Navigator.of(context).push<BattleResult>(
+      MaterialPageRoute(
+        builder: (_) => BattleScreen(game: game, enemies: [wild]),
+      ),
+    );
+
+    if (result == BattleResult.won) {
+      game.balls += 1;
+    }
+    await game.commit();
+    if (!mounted) return;
+    setState(() {
+      _message = switch (result) {
+        BattleResult.won => 'You defeated the wild ${wild.species.name} and found 1 ball.',
+        BattleResult.captured => 'You captured ${wild.species.name}!',
+        BattleResult.ran => 'You slipped away safely.',
+        BattleResult.lost => 'You blacked out. Rest at the camp to recover.',
+        null => _message,
+      };
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Whispering Forest')),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF0F2A1A), Color(0xFF1F4D2E)],
+          ),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Spacer(),
+                const Text(
+                  '🌲🌳🌲🌳🌲',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 36),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  _message,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Capture balls: ${game.balls}',
+                  textAlign: TextAlign.center,
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: _explore,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Text('Explore deeper', style: TextStyle(fontSize: 18)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+=== FILE: lib/screens/gym_screen.dart ===
+import 'package:flutter/material.dart';
+import '../data.dart';
+import '../game_state.dart';
+import 'battle_screen.dart';
+
+class GymScreen extends StatelessWidget {
+  final GameState game;
+  const GymScreen(this.game, {super.key});
+
+  Future<void> _fight(BuildContext context, Gym gym, int fightIndex) async {
+    if (game.team.every((k) => k.fainted)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Rest at the camp before battling!')),
+      );
+      return;
+    }
+    final trainer = gym.fights[fightIndex];
+    final result = await Navigator.of(context).push<BattleResult>(
+      MaterialPageRoute(
+        builder: (_) => BattleScreen(
+          game: game,
+          enemies: trainer.build(),
+          trainerName: trainer.name,
+        ),
+      ),
+    );
+
+    if (result == BattleResult.won) {
+      game.balls += trainer.isLeader ? 10 : 5;
+      game.gymProgress++;
+      if (trainer.isLeader) {
+        game.badges++;
+        game.gymProgress = 0;
+        await game.commit();
+        if (!context.mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('Badge earned!'),
+            content: Text(
+              game.isChampion
+                  ? 'You won the ${gym.badge} and beat every gym. You are the Kodama Champion!'
+                  : 'You won the ${gym.badge}! The next gym is now open.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Nice'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+    }
+    await game.commit();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: game,
+      builder: (context, _) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Gym Challenge')),
+          body: ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: allGyms.length,
+            itemBuilder: (context, g) {
+              final gym = allGyms[g];
+              final cleared = g < game.badges;
+              final open = g == game.badges;
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            cleared
+                                ? Icons.verified
+                                : (open ? Icons.lock_open : Icons.lock),
+                            color: gym.type.color,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              gym.name,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          Text(gym.type.label),
+                        ],
+                      ),
+                      if (cleared) Text('Cleared - ${gym.badge}'),
+                      if (!cleared && !open) const Text('Locked - win the previous badge first'),
+                      if (open)
+                        for (var i = 0; i < gym.fights.length; i++)
+                          ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              i < game.gymProgress
+                                  ? Icons.check_circle
+                                  : Icons.sports_martial_arts,
+                            ),
+                            title: Text(
+                              gym.fights[i].isLeader
+                                  ? 'Leader ${gym.fights[i].name}'
+                                  : gym.fights[i].name,
+                            ),
+                            subtitle: Text(
+                              '${gym.fights[i].slots.length} creature(s), up to Lv ${gym.fights[i].slots.map((s) => s.level).reduce((a, b) => a > b ? a : b)}',
+                            ),
+                            trailing: i == game.gymProgress
+                                ? FilledButton(
+                                    onPressed: () => _fight(context, gym, i),
+                                    child: const Text('Battle'),
+                                  )
+                                : null,
+                          ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+=== FILE: lib/screens/home_screen.dart ===
+import 'package:flutter/material.dart';
+import '../data.dart';
+import '../game_state.dart';
+import 'forest_screen.dart';
+import 'gym_screen.dart';
+import 'team_screen.dart';
+
+class HomeScreen extends StatelessWidget {
+  final GameState game;
+  const HomeScreen(this.game, {super.key});
+
+  void _open(BuildContext context, Widget screen) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: game,
+      builder: (context, _) {
+        return Scaffold(
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 8),
+                  Text(
+                    '🌲 Kodama Clash 🌲',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _Stat(label: 'Balls', value: '${game.balls}'),
+                      _Stat(
+                        label: 'Badges',
+                        value: '${game.badges}/${allGyms.length}',
+                      ),
+                      _Stat(
+                        label: 'Team',
+                        value: '${game.team.length}/6',
+                      ),
+                    ],
+                  ),
+                  if (game.isChampion) ...[
+                    const SizedBox(height: 16),
+                    Card(
+                      color: Colors.amber.withAlpha(50),
+                      child: const Padding(
+                        padding: EdgeInsets.all(14),
+                        child: Text(
+                          '🏆 You are the Kodama Champion! 🏆',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  _MenuButton(
+                    icon: Icons.park,
+                    label: 'Explore the Forest',
+                    onTap: () => _open(context, ForestScreen(game)),
+                  ),
+                  _MenuButton(
+                    icon: Icons.shield,
+                    label: 'Gym Challenge',
+                    onTap: () => _open(context, GymScreen(game)),
+                  ),
+                  _MenuButton(
+                    icon: Icons.groups,
+                    label: 'My Team',
+                    onTap: () => _open(context, TeamScreen(game)),
+                  ),
+                  _MenuButton(
+                    icon: Icons.local_fire_department,
+                    label: 'Rest at Camp (heal all)',
+                    onTap: () async {
+                      game.healAll();
+                      await game.save();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Your creatures are fully rested.'),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  final String label;
+  final String value;
+  const _Stat({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(value, style: Theme.of(context).textTheme.headlineSmall),
+        Text(label),
+      ],
+    );
+  }
+}
+
+class _MenuButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _MenuButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: FilledButton.tonalIcon(
+        onPressed: onTap,
+        icon: Icon(icon),
+        label: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Text(label, style: const TextStyle(fontSize: 16)),
+        ),
+      ),
+    );
+  }
+}
+=== FILE: lib/screens/starter_screen.dart ===
+import 'package:flutter/material.dart';
+import '../data.dart';
+import '../game_state.dart';
+import '../widgets.dart';
+
+class StarterScreen extends StatelessWidget {
+  final GameState game;
+  const StarterScreen(this.game, {super.key});
+
+  static const _starterIds = [0, 4, 8];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 12),
+              Text(
+                'Kodama Clash',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineLarge,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Choose your first partner.\nCapture more in the forest, then challenge the gyms!',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              for (final id in _starterIds) ...[
+                _StarterCard(
+                  species: allSpecies[id],
+                  onPick: () async {
+                    game.team = [Kodama(id, 5)];
+                    await game.commit();
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StarterCard extends StatelessWidget {
+  final Species species;
+  final VoidCallback onPick;
+  const _StarterCard({required this.species, required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onPick,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              CreatureAvatar(species, size: 72),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      species.name,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 6),
+                    TypeChip(species.type),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+=== FILE: lib/screens/team_screen.dart ===
+import 'package:flutter/material.dart';
+import '../data.dart';
+import '../game_state.dart';
+import '../widgets.dart';
+
+class TeamScreen extends StatelessWidget {
+  final GameState game;
+  const TeamScreen(this.game, {super.key});
+
+  Widget _tile(BuildContext context, Kodama k, {required bool inTeam}) {
+    final s = k.species;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          children: [
+            CreatureAvatar(s, size: 52),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${s.name}  Lv ${k.level}',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                      TypeChip(s.type),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  HpBar(hp: k.hp, maxHp: k.maxHp),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${k.hp}/${k.maxHp} HP  ·  XP ${k.xp}/${k.xpToNext}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  Text(
+                    k.moves.map((m) => m.name).join(' · '),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: inTeam ? 'Move to storage' : 'Add to team',
+              icon: Icon(inTeam ? Icons.archive_outlined : Icons.add_circle_outline),
+              onPressed: () async {
+                if (inTeam) {
+                  if (game.team.length <= 1) return;
+                  game.moveToStorage(k);
+                } else {
+                  if (game.team.length >= 6) return;
+                  game.moveToTeam(k);
+                }
+                await game.commit();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: game,
+      builder: (context, _) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('My Team')),
+          body: ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              Text(
+                'Team (${game.team.length}/6)',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              for (final k in game.team) _tile(context, k, inTeam: true),
+              const SizedBox(height: 16),
+              Text(
+                'Storage (${game.storage.length})',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              if (game.storage.isEmpty)
+                const Text('Extra captured creatures are kept here.'),
+              for (final k in game.storage) _tile(context, k, inTeam: false),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
